@@ -200,6 +200,7 @@ textarea{min-height:96px;resize:vertical}
 </style>
 </head>
 <body>
+{% csrf_token %}
 
 <div id="landing">
   <nav class="lnav">
@@ -438,6 +439,9 @@ const TT={home:'Beranda',form:'Buat laporan',done:'Laporan terkirim',list:'Dafta
 let users=L('users',[]),reps=L('reps',[]),sess=L('sess',null),cur='home',sel=null,filt='Semua',q='',step=0,foto='',urg='Sedang',aRole='user';
 
 const H=async s=>{try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fastrep|'+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{return'x'+btoa(unescape(encodeURIComponent(s)))}};
+const csrf=()=>document.cookie.split('; ').find(x=>x.startsWith('csrftoken='))?.split('=')[1]||'';
+const api=async(url,options={})=>{const method=options.method||'GET';const headers={...(options.headers||{})};if(method!== 'GET'){headers['X-CSRFToken']=csrf()}const r=await fetch(url,{...options,headers,credentials:'same-origin'});let data;try{data=await r.json()}catch{data={}}if(!r.ok)throw new Error(data.error||'Permintaan gagal diproses.');return data};
+const loadReports=async()=>{if(sess){reps=await api('/api/reports/');S('reps',reps)}};
 const dfm=t=>new Date(t).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
 const tfm=t=>new Date(t).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const ago=t=>{const m=Math.floor((Date.now()-t)/6e4);return m<1?'Baru saja':m<60?m+' menit lalu':m<1440?Math.floor(m/60)+' jam lalu':m<2880?'Kemarin':dfm(t)};
@@ -455,7 +459,7 @@ function authTab(t){$('#auth').hidden=false;$('#shell').hidden=true;$('#fLogin')
  $$('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===t));$$('#rolesg button').forEach(b=>b.classList.toggle('on',b.dataset.ar===aRole));$('#demo').hidden=aRole!=='admin';
  $('#at').textContent=t==='login'?'Selamat datang kembali':'Buat akun baru';
  $('#as').textContent=t==='login'?'Masuk untuk membuat atau memantau laporan.':'Daftar sebagai pengguna untuk mulai melapor.';$$('.err').forEach(x=>x.textContent='')}
-function enter(){$('#auth').hidden=true;$('#shell').hidden=false;const u=users.find(x=>x.name===sess.name)||{};$('#wn').textContent=u.full||sess.name;
+function enter(){$('#auth').hidden=true;$('#shell').hidden=false;const u=users.find(x=>x.name===sess.name)||{full:sess.full};$('#wn').textContent=u.full||sess.name;
  const b=$('#wr');b.textContent=isA()?'Admin':'Pengguna';b.className='bd '+(isA()?'Diproses':'Menunggu');$$('.u-only').forEach(x=>x.hidden=isA());go('home')}
 
 const R={home:rHome,form:rForm,list:rList,detail:rDetail,profile:rProfile};
@@ -465,7 +469,7 @@ function go(id){cur=id;$$('#v>section').forEach(s=>s.hidden=s.id!==id);$('#ttl')
 
 const item=r=>`<button class="it" data-id="${r.id}"><div class="ic ${r.status}">${KAT[r.kat]||'🔧'}</div><div class="ib"><b>${E(r.nama)}</b><span>${E(r.lokasi)} · ${E(r.kat)}${isA()?' · '+E(r.user):''}</span><small>${r.no} · ${ago(r.at)}</small></div><div class="im"><span class="bd ${r.status}">${r.status}</span><span class="ug ${r.urg}">${r.urg}</span></div></button>`;
 
-function rHome(){const m=mine(),A=isA(),n=s=>m.filter(r=>r.status===s).length,u=users.find(x=>x.name===sess.name)||{};
+function rHome(){const m=mine(),A=isA(),n=s=>m.filter(r=>r.status===s).length,u=users.find(x=>x.name===sess.name)||{full:sess.full};
  $('#hi').textContent=A?'Panel admin':'Halo, '+(u.full||sess.name).split(' ')[0];
  $('#hs').textContent=A?'Ringkasan semua laporan yang masuk.':'Ringkasan laporan yang Anda ajukan.';
  $('#hb').innerHTML=A?'':'<button class="btn" data-go="form">Buat laporan</button>';
@@ -499,7 +503,7 @@ function rDetail(){const r=reps.find(x=>x.id===sel);if(!r)return go('list');cons
  ${A?`<div class="adm"><h3>Tindak lanjut</h3><label for="ns">Status</label><select id="ns">${ST.map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select><label for="nt">Catatan untuk pelapor</label><textarea id="nt" maxlength="200" placeholder="Contoh: Teknisi dijadwalkan besok pukul 09.00"></textarea><button class="btn" id="svS">Simpan perubahan</button></div>`:''}
  ${A||r.status==='Menunggu'?'<button class="btn rd ghost" id="del">Hapus laporan</button>':''}`}
 
-function rProfile(){const u=users.find(x=>x.name===sess.name)||{},nm=u.full||sess.name;$('#pav').textContent=nm[0].toUpperCase();$('#pn').textContent=nm;$('#pu').textContent='@'+sess.name;
+function rProfile(){const u=users.find(x=>x.name===sess.name)||{full:sess.full,at:null},nm=u.full||sess.name;$('#pav').textContent=nm[0].toUpperCase();$('#pn').textContent=nm;$('#pu').textContent='@'+sess.name;
  const b=$('#pr');b.textContent=isA()?'Admin':'Pengguna';b.className='bd '+(isA()?'Diproses':'Menunggu');$('#pj').textContent=(u.at?'Bergabung '+dfm(u.at)+' · ':'')+mine().length+' laporan'}
 
 document.addEventListener('click',async e=>{if(e.target.closest('#landing'))return;const t=e.target;let x;
@@ -512,13 +516,12 @@ document.addEventListener('click',async e=>{if(e.target.closest('#landing'))retu
  if(x=t.closest('[data-ar]')){aRole=x.dataset.ar;$$('#rolesg button').forEach(b=>b.classList.toggle('on',b===x));$('#demo').hidden=aRole!=='admin';return}
  if(x=t.closest('[data-at]'))return authTab(x.dataset.at);
  if(x=t.closest('[data-eye]')){const i=$('#'+x.dataset.eye),h=i.type==='password';i.type=h?'text':'password';x.textContent=h?'Sembunyikan':'Lihat';return}
- if(t.closest('#lo,#lo2')){if(await ask('Keluar dari akun?','Anda perlu masuk lagi untuk melihat laporan.','Keluar')){sess=null;S('sess',null);aRole='user';showLanding()}return}
+ if(t.closest('#lo,#lo2')){if(await ask('Keluar dari akun?','Anda perlu masuk lagi untuk melihat laporan.','Keluar')){try{await api('/api/auth/logout/',{method:'POST'})}catch{}sess=null;S('sess',null);aRole='user';reps=[];showLanding()}return}
  if(t.id==='rm'){foto='';$('#ff').value='';return pv()}
- if(t.id==='send'){const n=L('seq',reps.length)+1,now=Date.now(),r={id:now,no:'FR-'+String(n).padStart(4,'0'),user:sess.name,nama:$('#fn').value.trim(),kat:$('#fc').value,lokasi:$('#fl').value.trim(),tgl:$('#fd').value,urg,desk:$('#fk').value.trim(),foto,status:'Menunggu',at:now,log:[{s:'Menunggu',at:now,by:sess.name,note:'Laporan dibuat'}]};
-  reps.push(r);if(!S('reps',reps)){reps.pop();return}S('seq',n);$('#tk').textContent=r.no;return go('done')}
+ if(t.id==='send'){const b=t;busy(b,true);try{const r=await api('/api/reports/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('#fn').value.trim(),category:$('#fc').value,location:$('#fl').value.trim(),damage_date:$('#fd').value,urgency:urg,description:$('#fk').value.trim(),photo_base64:foto})};await loadReports();$('#tk').textContent=r.no;busy(b,false);return go('done')}catch(err){busy(b,false);return toast(err.message)}}
  if(t.id==='svS'||t.id==='del'){const r=reps.find(z=>z.id===sel);if(!r)return;
-  if(t.id==='svS'){const s=$('#ns').value,n=$('#nt').value.trim();if(s===r.status&&!n)return toast('Belum ada perubahan.');r.status=s;r.log.push({s,at:Date.now(),by:sess.name,note:n});S('reps',reps);toast('Perubahan disimpan.');return rDetail()}
-  if(await ask('Hapus laporan?',r.no+' akan dihapus permanen.','Hapus')){reps=reps.filter(z=>z.id!==sel);S('reps',reps);toast('Laporan dihapus.');go('list')}}
+  if(t.id==='svS'){const s=$('#ns').value,n=$('#nt').value.trim();if(s===r.status&&!n)return toast('Belum ada perubahan.');try{await api('/api/reports/'+r.id+'/',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:s,note:n})});await loadReports();toast('Perubahan disimpan.');return rDetail()}catch(err){return toast(err.message)}}
+  if(await ask('Hapus laporan?',r.no+' akan dihapus permanen.','Hapus')){try{await api('/api/reports/'+r.id+'/',{method:'DELETE'});await loadReports();toast('Laporan dihapus.');go('list')}catch(err){toast(err.message)}}}
 });
 $('#bk').onclick=()=>go(BK[cur]);
 $('#backToLanding').onclick=showLanding;
@@ -528,19 +531,16 @@ $$('#p0 input,#p0 select').forEach(i=>i.addEventListener('input',()=>i.classList
 
 $('#fLogin').onsubmit=async e=>{e.preventDefault();const n=$('#ln').value.trim(),p=$('#lp').value,er=$('#le');
  if(!n||!p)return er.textContent='Isi username dan password.';
- const b=$('#bl');busy(b,true);const ph=await H(p);busy(b,false);
- const u=users.find(z=>z.name.toLowerCase()===n.toLowerCase()&&z.ph===ph&&z.role===aRole);
- if(!u)return er.textContent='Username, password, atau peran tidak sesuai.';
- sess={name:u.name,role:u.role};S('sess',sess);$('#lp').value='';er.textContent='';enter()};
+ const b=$$('#bl')[0];busy(b,true);
+ try{const u=await api('/api/auth/login/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:n,password:p,role:aRole})});sess={name:u.name,role:u.role};S('sess',sess);$('#lp').value='';er.textContent='';await loadReports();busy(b,false);enter()}catch(err){busy(b,false);er.textContent=err.message}};
 
 $('#fReg').onsubmit=async e=>{e.preventDefault();const f=$('#rf').value.trim(),n=$('#rn').value.trim(),p=$('#rp').value,er=$('#re');
  if(f.length<3)return er.textContent='Nama lengkap minimal 3 karakter.';
  if(!/^[a-z0-9_.]{3,20}$/i.test(n))return er.textContent='Username 3–20 karakter: huruf, angka, titik, atau garis bawah.';
  if(p.length<6)return er.textContent='Password minimal 6 karakter.';
  if(p!==$('#rc').value)return er.textContent='Ulangi password dengan benar.';
- if(users.some(z=>z.name.toLowerCase()===n.toLowerCase()))return er.textContent='Username sudah dipakai. Pilih username lain.';
- const b=$('#br');busy(b,true);users.push({name:n,full:f,ph:await H(p),role:'user',at:Date.now()});busy(b,false);
- S('users',users);sess={name:n,role:'user'};S('sess',sess);e.target.reset();er.textContent='';toast('Akun berhasil dibuat. Selamat datang!');enter()};
+ const b=$('#br');busy(b,true);
+ try{const u=await api('/api/auth/register/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({full_name:f,username:n,password:p})});sess={name:u.name,full:u.full,role:u.role};S('sess',sess);e.target.reset();er.textContent='';await loadReports();busy(b,false);toast('Akun berhasil dibuat. Selamat datang!');enter()}catch(err){busy(b,false);er.textContent=err.message}};
 
 $('#ff').onchange=e=>{const f=e.target.files[0];if(!f)return;
  if(!f.type.startsWith('image/'))return toast('File harus berupa gambar.');
@@ -549,13 +549,8 @@ $('#ff').onchange=e=>{const f=e.target.files[0];if(!f)return;
 
 /* ===== INIT ===== */
 (async()=>{
- for(const u of users)if(u.pw){u.ph=await H(u.pw);delete u.pw}
- if(!users.some(u=>u.role==='admin'))users.push({name:'admin',full:'Administrator',ph:await H('admin123'),role:'admin',at:Date.now()});
- S('users',users);
- reps.forEach(r=>{r.at=r.at||r.id;r.log=r.log||[{s:r.status,at:r.at,by:r.user,note:'Laporan dibuat'}];r.kat=r.kat||'Lainnya';r.urg=r.urg||'Sedang';r.no=r.no||'FR-'+String(r.id).slice(-4)});S('reps',reps);
  $('#fc').innerHTML='<option value="">Pilih kategori</option>'+Object.keys(KAT).map(k=>`<option value="${E(k)}">${E(k)}</option>`).join('');
- if(sess&&!users.some(u=>u.name===sess.name&&u.role===sess.role)){sess=null;S('sess',null)}
- sess?showApp():showLanding();
+ try{const me=await api('/api/auth/me/');if(me.authenticated){sess={name:me.name,full:me.full,role:me.role};S('sess',sess);await loadReports();showApp()}else{sess=null;S('sess',null);showLanding()}}catch{sess=null;showLanding()}
 })();
 </script>
 </body>
